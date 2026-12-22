@@ -133,6 +133,17 @@ table.st tr.c{cursor:pointer}table.st tr.c:hover{background:var(--card)}
 .step.on .sn{background:var(--em);color:#fff}
 .step input:disabled{cursor:not-allowed;border-style:dashed}
 #pkCur{margin-top:8px;font-weight:600}
+.slots{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.slots li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;border:2px dashed var(--ln);border-radius:10px;padding:10px 12px;min-height:60px;color:var(--mut)}
+.slots li>b:first-child{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:2px solid var(--ln);font-size:18px}
+.slots li.ok{border:2px solid var(--em);color:var(--ink);background:var(--bg)}
+.slots li.ok>b:first-child{background:var(--em);border-color:var(--em);color:#fff}
+.slots li.now{border-color:var(--ink);color:var(--ink);font-weight:600}
+.slots li.now>b:first-child{border-color:var(--ink)}
+.slots .mono{display:block;font-size:15px;overflow-wrap:anywhere}
+.cnt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:14px;font-weight:600}
+.cnt b{font-size:28px}
+#st2 .acts{margin-top:14px}#pkOk{font-size:18px;min-height:52px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:8px;font-weight:600;display:none;z-index:10;max-width:92vw}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.bar{grid-template-columns:7.5em minmax(0,1fr) 2.5em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -235,14 +246,14 @@ body.locked #login{display:block;max-width:420px;margin:48px auto;padding:0 18px
           <input class="scan" id="pk1" autocomplete="off" placeholder="Mã vận đơn, ví dụ SPXVN05…">
           <div id="pkCur"></div>
         </div>
+        <div id="pkMsg2" role="status"></div>
         <div class="step" id="st2">
-          <label for="pk2"><span class="sn">2</span><b>Bước 2. Quét IMEI từng máy</b> của đơn vừa mở</label>
+          <label for="pk2"><span class="sn">2</span><b id="pkLab">Bước 2. Quét IMEI từng máy</b></label>
           <input class="scan" id="pk2" autocomplete="off" inputmode="numeric" placeholder="15 số IMEI" disabled>
-          <small style="color:var(--mut)">Quét hết máy của đơn thì bấm Lưu đơn này, hoặc quét luôn mã vận đơn tiếp theo ở Bước 1, đơn trước sẽ tự lưu.</small>
+          <small style="color:var(--mut)">Một đơn quét được nhiều máy. Cứ quét liên tiếp hết máy này đến máy khác, đủ rồi mới bấm Lưu.</small>
+          <div class="acts"><button class="g" id="pkOk" disabled>Lưu đơn này và trừ kho</button><button id="pkReset">Làm lại đơn này</button></div>
+          <div id="pkMsg"></div>
         </div>
-        <div id="pkMsg2"></div>
-        <div id="pkMsg"></div>
-        <div class="acts"><button class="g" id="pkOk" disabled>Lưu đơn này và trừ kho</button><button id="pkReset">Làm lại đơn này</button></div>
       </div>
       <div class="box"><h3>Vừa xuất</h3><div id="pkLog"></div><h3 style="margin-top:20px">Đơn chờ xuất từ sàn</h3><div id="pkQueue"></div></div>
     </div>
@@ -1180,13 +1191,14 @@ function renderPackQueue(){
   const q=S.orders.filter(o=>o.st==='cho_dong'&&!o.unsynced).sort((a,b)=>a.at-b.at);
   $('pkQueue').innerHTML=q.length?q.slice(0,40).map(o=>`<div class="al"><p><b class="mono">${esc(o.trk||'chưa có mã vận đơn')}</b> · ${esc(o.ch)}<br>${esc(goodsTxt(o))}</p></div>`).join('')+(q.length>40?`<p style="color:var(--mut)">và ${q.length-40} đơn khác</p>`:''):'<p style="color:var(--mut)">Không có đơn chờ xuất. Nhập file đơn mới ở tab Nhập đơn sàn, hoặc cứ quét thẳng mã vận đơn.</p>';
   const lg=S.orders.filter(o=>o.packedAt).sort((a,b)=>b.packedAt-a.packedAt).slice(0,8);
-  $('pkLog').innerHTML=lg.length?lg.map((o,i)=>`<div class="al"><p><b class="mono">${esc(o.trk)}</b> · ${o.imeis.length} máy · ${fmtT(o.packedAt)}${o.unsynced?' <span class="tag s-cho_dong">Chờ file sàn</span>':''}<br><small class="mono">${o.imeis.map(esc).join(', ')||'phụ kiện'}</small></p>${i===0&&['da_dong'].includes(o.st)?`<button class="sm" data-undo="${esc(o.id)}">Hoàn tác</button>`:''}</div>`).join(''):'<p style="color:var(--mut)">Chưa xuất đơn nào.</p>';
+  $('pkLog').innerHTML=lg.length?lg.map((o,i)=>`<div class="al"><p><b class="mono">${esc(o.trk)}</b> · ${o.imeis.length} máy · ${fmtT(o.packedAt)}${o.unsynced?' <span class="tag s-cho_dong">Chờ file sàn</span>':''}<br><small>${o.imeis.map((m,j)=>(j+1)+'. '+(U(m)?esc(lbl(U(m)))+' · ':'')+'<span class="mono">'+esc(m)+'</span>').join('<br>')||'phụ kiện'}</small></p>${i===0&&['da_dong'].includes(o.st)?`<button class="sm" data-undo="${esc(o.id)}">Hoàn tác</button>`:''}</div>`).join(''):'<p style="color:var(--mut)">Chưa xuất đơn nào.</p>';
   renderPack();
 }
 function stepUI(){
   const on=!!pack.trk;$('pk2').disabled=!on;$('st1').classList.toggle('on',!on);$('st2').classList.toggle('on',on);
   const o=O(pack.oid);
-  $('pkCur').innerHTML=on?`Đang mở: <span class="mono">${esc(pack.trk)}</span>${o?' · '+esc(o.ch)+' · '+pack.sc.length+' máy':' · chưa có trong file sàn · '+pack.sc.length+' máy'}`:'';
+  $('pkCur').innerHTML=on?`Đang mở: <span class="mono">${esc(pack.trk)}</span> · ${o?esc(o.ch)+(o.cust?' · '+esc(o.cust):''):'chưa có trong file sàn, sẽ tự khớp khi nhập file'}`:'';
+  $('pkLab').textContent=on?(pack.sc.length&&pack.sc.length===expect(o)?`Bước 2. Đủ ${pack.sc.length} máy, bấm Lưu`:`Bước 2. Quét IMEI máy thứ ${pack.sc.length+1}`):'Bước 2. Quét IMEI từng máy';
 }
 const goStep=()=>{stepUI();const v=location.hash.slice(1);if(v==='dong-don')$(pack.trk?'pk2':'pk1').focus()};
 function scanTrk(code){
@@ -1207,7 +1219,7 @@ function packStart(code){
   if(o&&o.st==='huy'){reset();fb('bad',`ĐƠN ĐÃ HỦY, KHÔNG GỬI.<br>${esc(o.trk)}`);return}
   if(o&&o.st!=='cho_dong'){reset();fb('warn',`Đơn ${esc(o.trk)} đã xuất rồi (${ST[o.st]}). IMEI: ${o.imeis.map(esc).join(', ')||'—'}`);return}
   pack={trk:o?o.trk:code.trim(),oid:o?o.id:'',sc:[]};
-  fb('ok',`Đã mở đơn ${esc(pack.trk)}. Quét IMEI từng máy, xong bấm Lưu đơn này.`);
+  fb('ok',`Đã mở đơn ${esc(pack.trk)}. Quét lần lượt IMEI từng máy, đủ rồi bấm Lưu.`);
   renderPack();
 }
 function renderPack(){
@@ -1215,15 +1227,20 @@ function renderPack(){
   stepUI();
   if(!pack.trk){P.innerHTML='';$('pkOk').disabled=true;$('pkOk').textContent='Lưu đơn này và trừ kho';return}
   const o=O(pack.oid);
-  const row=m=>`<li><span><span class="mono">${esc(m)}</span> <small>${esc(lbl(U(m)))}</small></span><button class="sm" data-unscan="${esc(m)}">Bỏ</button></li>`;
-  if(o&&o.st==='huy'){P.innerHTML=`<div class="msg bad" style="font-size:20px">ĐƠN ${esc(o.trk)} VỪA BỊ HỦY, DỪNG ĐÓNG GÓI. Không trừ kho.</div>`;pack={trk:'',oid:'',sc:[]};$('pkOk').disabled=true;stepUI();return}
-  if(o&&o.st!=='cho_dong'){P.innerHTML=`<div class="msg warn">Đơn ${esc(o.trk)} vừa được xuất ở máy khác (${ST[o.st]}).</div>`;pack={trk:'',oid:'',sc:[]};$('pkOk').disabled=true;stepUI();return}
-  const n=pack.sc.length;
-  P.innerHTML=`<div class="msg ok"><span class="mono">${esc(pack.trk)}</span> · ${o?esc(o.ch)+(o.cust?' · '+esc(o.cust):''):'chưa có trong file sàn, sẽ tự khớp khi nhập file'} · đã quét ${n} máy</div>
-  ${o?.lines.length?`<p style="margin:0 0 10px">Khách đặt: ${o.lines.map(l=>'<b>'+esc((l.var?l.var+' · ':'')+l.ln.slice(0,70))+'</b> ×'+l.qty).join('<br>')}</p>`:''}
-  <div class="line ${n?'done':''}"><div class="hd"><span>Máy đã quét</span><b>${n}</b></div>${n?`<ul>${pack.sc.map(row).join('')}</ul>`:'<small>Chưa có máy nào.</small>'}</div>`;
+  const stop=(c,t)=>{fb(c,t);P.innerHTML='';pack={trk:'',oid:'',sc:[]};$('pkOk').disabled=true;stepUI()};
+  if(o&&o.st==='huy'){stop('bad',`ĐƠN ${esc(o.trk)} VỪA BỊ HỦY, DỪNG ĐÓNG GÓI. Không trừ kho.`);return}
+  if(o&&o.st!=='cho_dong'){stop('warn',`Đơn ${esc(o.trk)} vừa được xuất ở máy khác (${ST[o.st]}).`);return}
+  // the platform's machine count is only a hint: it draws the empty rows, it never blocks saving
+  const n=pack.sc.length,ex=expect(o),rows=Math.max(ex,o&&!ex?n:n+(ex&&n>=ex?0:1));
+  let li='';
+  for(let i=0;i<rows;i++){const m=pack.sc[i];
+    li+=m?`<li class="ok"><b>${i+1}</b><span>${esc(lbl(U(m)))}<span class="mono">${esc(m)}</span></span><button class="sm" data-unscan="${esc(m)}" aria-label="Bỏ máy ${i+1}">Bỏ</button></li>`
+      :`<li class="${i===n?'now':''}"><b>${i+1}</b><span>${i===n?(ex||!n?'Đang chờ quét máy '+(i+1):'Quét tiếp máy '+(i+1)+' nếu đơn còn máy'):'Máy '+(i+1)}</span></li>`}
+  P.innerHTML=`${o?.lines.length?`<p style="margin:12px 0 0">Khách đặt: ${o.lines.map(l=>'<b>'+esc((l.var?l.var+' · ':'')+l.ln.slice(0,70))+'</b> ×'+l.qty).join('<br>')}</p>`:''}
+  <div class="cnt"><span>Đã quét <b>${n}</b>${ex?' / '+ex:''} máy</span>${ex&&n?`<span>${n<ex?'Theo đơn sàn còn '+(ex-n)+' máy':n===ex?'Đủ máy theo đơn sàn':'Nhiều hơn đơn sàn '+(n-ex)+' máy'}</span>`:''}</div>
+  <ol class="slots">${li}</ol>`;
   // an order known from the platform file can be saved without IMEI (accessories only)
-  $('pkOk').disabled=!n&&!o;$('pkOk').textContent=n||!o?'Lưu đơn này và trừ kho':'Lưu không có máy (chỉ phụ kiện)';
+  $('pkOk').disabled=!n&&!o;$('pkOk').textContent=n?`Lưu đơn: ${n} máy, trừ kho`:!o?'Lưu đơn này và trừ kho':'Lưu không có máy (chỉ phụ kiện)';
 }
 function packScan(m){
   const u=U(m);
@@ -1231,7 +1248,7 @@ function packScan(m){
   if(pack.sc.includes(m)){fb('warn','Máy này đã quét rồi.');return}
   if(u.st!=='kho'){const x=u.o&&O(u.o);fb('bad',`IMEI này "${IST[u.st]}"${x?' cho đơn '+esc(x.trk):''}, không xuất được.`);return}
   pack.sc.push(m);
-  fb('ok',`Đã nhận: ${esc(lbl(u))} · ${pack.sc.length} máy trong đơn này`);renderPack();
+  fb('ok',`Đã nhận: ${esc(lbl(u))} (máy thứ ${pack.sc.length})`);renderPack();
 }
 function packConfirm(silent){
   if(!pack.trk||(!pack.sc.length&&!O(pack.oid))||!canW())return false;
