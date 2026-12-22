@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Chỉ tài khoản chung của shop. Tài khoản khác, dù tự đăng ký được, cũng bị chặn.
+    function shop() {
+      return request.auth != null
+        && request.auth.token.email == 'kho@example.com'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    match /inv/{doc}    { allow read, create, update: if shop(); }
+    match /orders/{doc} { allow read, create, update: if shop(); }
+    match /meta/log     { allow read, create, update: if shop(); }
+    // Không ai xóa được cả tài liệu, và mọi đường dẫn khác đều bị chặn.
+  }
+}
