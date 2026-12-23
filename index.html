@@ -1334,6 +1334,7 @@ function scanImei(code){
   if(!pack.trk){fb('bad','Chưa có đơn. Quét MÃ VẬN ĐƠN ở Bước 1 trước.');goStep();return}
   if(vnKey(code)){fb('bad',VNKEY);return}
   const c=codeOf(code);
+  if(c.length<6&&pack.trk.toUpperCase().endsWith(c)){goStep();return}   // leftover tail of the tracking code
   if(!U(c)&&findO(code)){fb('bad',`"${esc(code)}" là mã vận đơn. Lưu đơn đang mở trước, rồi quét mã này ở Bước 1.`);return}
   if(!U(c)&&!isCode(c)){fb('bad',`"${esc(code)}" không phải IMEI (15 số) hay Serial (có cả chữ và số). Trên hộp có nhiều mã vạch, hãy quét đúng mã ghi IMEI hoặc S/N.`);return}
   packScan(c);goStep();
@@ -1477,7 +1478,11 @@ function bind(){
   $('tfrom').onchange=e=>{TP.from=e.target.value;render()};$('tto').onchange=e=>{TP.to=e.target.value;render()};
   const tipx=e=>{const c=e.target.closest('[data-tipx]');if(c&&$('tip'))$('tip').textContent=c.dataset.tipx};
   document.addEventListener('mouseover',tipx);document.addEventListener('click',tipx);
-  const onEnter=(id,fn)=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){fn(v);if(id==='pk1'||id==='pk2'||id==='rt2')e.target.value=''}}});
+  // a Vietnamese input method holds the last letters until Enter; reading the box before it lets go would drop them into the next box
+  const onEnter=(id,fn)=>{const el=$(id);let wait=false;
+    const go=()=>{const v=el.value.trim();if(v){if(id==='pk1'||id==='pk2'||id==='rt2')el.value='';fn(v)}};
+    el.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.keyCode!==13&&!(e.keyCode===229&&e.code==='Enter'))return;if(e.isComposing||e.keyCode===229){wait=true;return}e.preventDefault();go()});
+    el.addEventListener('compositionend',()=>{if(wait){wait=false;setTimeout(go,0)}})};
   onEnter('pk1',scanTrk);onEnter('pk2',scanImei);onEnter('rt1',retStart);onEnter('rt2',retScan);
   onEnter('q',v=>{const d=codeOf(v);const u=U(d);const o=findO(v)||(u&&u.o&&O(u.o));if(o){openO(o.id);$('q').value=''}else if(u){location.hash='kho';$('isearch').value=d;IF='';renderInv();$('q').value=''}else toast('Không tìm thấy: '+v)});
   $('pkOk').onclick=()=>packConfirm(false);$('rtOk').onclick=retConfirm;
