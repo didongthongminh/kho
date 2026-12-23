@@ -1273,6 +1273,7 @@ function openO(id){
   const acts=[];
   if(o.st==='cho_dong'&&o.trk)acts.push(`<button class="g" data-packgo="${esc(o.id)}">Quét xuất đơn này</button>`);
   if(o.st==='da_dong')acts.push(`<button class="g" data-act="handover" data-id="${esc(o.id)}">Đã bàn giao cho ${esc(o.carrier||'vận chuyển')}</button>`);
+  if(canEdit(o))acts.push(`<button data-edit="${esc(o.id)}">${o.imeis.length?'Sửa máy đã quét':'Quét bổ sung máy'}</button>`);
   if(o.st==='hoan_dang_ve')acts.push(`<button class="g" data-retgo="${esc(o.id)}">Nhận hoàn đơn này</button>`);
   $('dlg').innerHTML=`<div style="display:flex;justify-content:space-between;gap:12px;align-items:start"><h2 style="margin:0">${o.unsynced?'Mã vận đơn '+esc(o.trk):'Đơn '+esc(o.id)}</h2><button id="xc" aria-label="Đóng">Đóng</button></div>
     <p style="margin:6px 0 0">${tag(o.st)} <span class="tag">${esc(o.ch)}</span>${o.unsynced?' <span class="tag">Chờ file sàn</span>':''}</p>
@@ -1312,13 +1313,14 @@ function renderPackQueue(){
   const q=S.orders.filter(o=>o.st==='cho_dong'&&!o.unsynced).sort((a,b)=>a.at-b.at);
   $('pkQueue').innerHTML=q.length?q.slice(0,40).map(o=>`<div class="al"><p><b class="mono">${esc(o.trk||'chưa có mã vận đơn')}</b> · ${esc(o.ch)}<br>${esc(goodsTxt(o))}</p></div>`).join('')+(q.length>40?`<p style="color:var(--mut)">và ${q.length-40} đơn khác</p>`:''):'<p style="color:var(--mut)">Không có đơn chờ xuất. Nhập file đơn mới ở tab Nhập đơn sàn, hoặc cứ quét thẳng mã vận đơn.</p>';
   const lg=S.orders.filter(o=>o.packedAt).sort((a,b)=>b.packedAt-a.packedAt).slice(0,8);
-  $('pkLog').innerHTML=lg.length?lg.map((o,i)=>`<div class="al"><p><b class="mono">${esc(o.trk)}</b> · ${o.imeis.length} máy · ${fmtT(o.packedAt)}${o.unsynced?' <span class="tag s-cho_dong">Chờ file sàn</span>':''}<br><small>${o.imeis.map((m,j)=>(j+1)+'. '+(U(m)?esc(lbl(U(m)))+' · ':'')+'<span class="mono">'+esc(m)+'</span>').join('<br>')||'phụ kiện'}</small></p>${i===0&&['da_dong'].includes(o.st)?`<button class="sm" data-undo="${esc(o.id)}">Hoàn tác</button>`:''}</div>`).join(''):'<p style="color:var(--mut)">Chưa xuất đơn nào.</p>';
+  $('pkLog').innerHTML=lg.length?lg.map((o,i)=>`<div class="al"><p><b class="mono">${esc(o.trk)}</b> · ${o.imeis.length} máy · ${fmtT(o.packedAt)}${o.unsynced?' <span class="tag s-cho_dong">Chờ file sàn</span>':''}<br><small>${o.imeis.map((m,j)=>(j+1)+'. '+(U(m)?esc(lbl(U(m)))+' · ':'')+'<span class="mono">'+esc(m)+'</span>').join('<br>')||'phụ kiện'}</small></p>${canEdit(o)?`<button class="sm" data-edit="${esc(o.id)}">Sửa máy</button>`:''}${i===0&&['da_dong'].includes(o.st)?`<button class="sm" data-undo="${esc(o.id)}">Hoàn tác</button>`:''}</div>`).join(''):'<p style="color:var(--mut)">Chưa xuất đơn nào.</p>';
   renderPack();
 }
 function stepUI(){
   const on=!!pack.trk;$('pk2').disabled=!on;$('st1').classList.toggle('on',!on);$('st2').classList.toggle('on',on);
   const o=O(pack.oid);
-  $('pkCur').innerHTML=on?`Đang mở: <span class="mono">${esc(pack.trk)}</span> · ${o?esc(o.ch)+(o.cust?' · '+esc(o.cust):''):'chưa có trong file sàn, sẽ tự khớp khi nhập file'}`:'';
+  $('pkReset').textContent=pack.ed?'Bỏ, không sửa':'Làm lại đơn này';
+  $('pkCur').innerHTML=on?`${pack.ed?'Đang sửa':'Đang mở'}: <span class="mono">${esc(pack.trk)}</span> · ${o?esc(o.ch)+(o.cust?' · '+esc(o.cust):''):'chưa có trong file sàn, sẽ tự khớp khi nhập file'}`:'';
   $('pkLab').textContent=on?(pack.sc.length&&pack.sc.length===expect(o)?`Bước 2. Đủ ${pack.sc.length} máy, bấm Lưu`:`Bước 2. Quét IMEI/Serial máy thứ ${pack.sc.length+1}`):'Bước 2. Quét IMEI/Serial từng máy';
 }
 const goStep=()=>{stepUI();const v=location.hash.slice(1);if(v==='dong-don')$(pack.trk?'pk2':'pk1').focus()};
@@ -1327,6 +1329,7 @@ function scanTrk(code){
   if(vnKey(code)){fb('bad',VNKEY);return}
   if(isImei(code)&&!findO(code)){fb('warn','Đây là IMEI/Serial của máy. Hãy quét mã vận đơn ở Bước 1 trước, rồi quét máy ở Bước 2.');return}
   if(pack.trk&&pack.trk.toUpperCase()===code.toUpperCase()){fb('warn','Mã vận đơn này đang mở rồi. Quét IMEI ở Bước 2.');goStep();return}
+  if(pack.ed){fb('warn',`Đang sửa đơn ${esc(pack.trk)}. Bấm Lưu sửa đổi hoặc Bỏ, không sửa trước khi quét đơn khác.`);goStep();return}
   if(pack.trk&&pack.sc.length&&!packConfirm(true)){goStep();return}
   packStart(code);goStep();
 }
@@ -1339,11 +1342,38 @@ function scanImei(code){
   if(!U(c)&&!isCode(c)){fb('bad',`"${esc(code)}" không phải IMEI (15 số) hay Serial (có cả chữ và số). Trên hộp có nhiều mã vạch, hãy quét đúng mã ghi IMEI hoặc S/N.`);return}
   packScan(c);goStep();
 }
+// correcting a saved order: nothing changes in the order or the stock until Lưu; pack.ed keeps the machines it had when opened
+const canEdit=o=>!!o.trk&&['da_dong','dang_giao','da_giao','quyet_toan'].includes(o.st);
+const mine=m=>{const u=U(m);return !!u&&(u.st==='kho'||!!pack.ed&&u.st==='xuat'&&u.o===pack.oid&&pack.ed.includes(m))};
+function packEdit(id){
+  const o=O(id);if(!o||!canW())return;
+  closeO();location.hash='dong-don';
+  if(!canEdit(o)){fb('warn',`Đơn ${esc(o.trk||o.id)} đang ở trạng thái "${ST[o.st]}", không sửa máy được.`);return}
+  if(pack.trk&&pack.oid!==o.id&&(pack.ed||pack.sc.length)){fb('warn',`Đơn ${esc(pack.trk)} đang làm dở. Bấm Lưu hoặc bấm nút bỏ đơn đó trước, rồi mới sửa đơn ${esc(o.trk)}.`);setTimeout(goStep,0);return}
+  pack={trk:o.trk,oid:o.id,sc:[...o.imeis],ed:[...o.imeis]};
+  fb('warn',`ĐANG SỬA ĐƠN ${esc(o.trk)}. Thiếu máy thì quét thêm. Sai máy thì bấm Bỏ ở máy đó rồi quét máy đúng. Xong bấm Lưu.`);
+  renderPack();setTimeout(goStep,0);
+}
+function packSaveEdit(){
+  const o=O(pack.oid),old=pack.ed,add=pack.sc.filter(m=>!old.includes(m)),out=old.filter(m=>!pack.sc.includes(m)),t=o.trk;
+  if(!pack.sc.length){fb('bad','Đơn phải có ít nhất 1 máy. Quét máy rồi lưu.');return false}
+  if(!add.length&&!out.length){pack={trk:'',oid:'',sc:[]};render();fb('ok',`Đơn ${esc(t)} giữ nguyên, không có gì thay đổi.`);goStep();return true}
+  const us=[];
+  add.forEach(m=>{const u=U(m);u.st='xuat';u.o=o.id;us.push(u)});
+  out.forEach(m=>{const u=U(m);if(u&&u.st==='xuat'&&u.o===o.id){u.st='kho';u.o='';us.push(u)}});
+  o.imeis=[...pack.sc];if(!o.packedAt)o.packedAt=Date.now();
+  log(o,'Sửa máy đã xuất'+(add.length?', thêm '+add.join(', '):'')+(out.length?', bỏ ra và cộng lại kho '+out.join(', '):''));
+  if(o.unsynced){const it={};o.imeis.forEach(m=>{const u=U(m);if(u)(it[kOf(u)]??={name:u.name,color:u.color,qty:0}).qty++});o.items=Object.values(it)}
+  derive(o);saveInv(us);saveOrd([o]);
+  const n=o.imeis.length;pack={trk:'',oid:'',sc:[]};render();
+  fb('ok',`ĐÃ SỬA ${esc(t)}: đơn có ${n} máy.${add.length?' Trừ kho thêm '+add.length+'.':''}${out.length?' Cộng lại kho '+out.length+'.':''}`);
+  toast('Đã sửa đơn '+t);goStep();return true;
+}
 function packStart(code){
   const o=findO(code);
   const reset=()=>{pack={trk:'',oid:'',sc:[]};renderPack()};
   if(o&&o.st==='huy'){reset();fb('bad',`ĐƠN ĐÃ HỦY, KHÔNG GỬI.<br>${esc(o.trk)}`);return}
-  if(o&&o.st!=='cho_dong'){reset();fb('warn',`Đơn ${esc(o.trk)} đã xuất rồi (${ST[o.st]}). IMEI: ${o.imeis.map(esc).join(', ')||'—'}`);return}
+  if(o&&o.st!=='cho_dong'){reset();fb('warn',`Đơn ${esc(o.trk)} đã xuất rồi (${ST[o.st]}). IMEI: ${o.imeis.map(esc).join(', ')||'—'}${canEdit(o)?`<br><button style="margin-top:10px" data-edit="${esc(o.id)}">Sửa máy của đơn này</button>`:''}`);return}
   pack={trk:o?o.trk:code.trim(),oid:o?o.id:'',sc:[]};
   fb('ok',`Đã mở đơn ${esc(pack.trk)}. Quét lần lượt IMEI từng máy, đủ rồi bấm Lưu.`);
   renderPack();
@@ -1355,30 +1385,33 @@ function renderPack(){
   const o=O(pack.oid);
   const stop=(c,t)=>{fb(c,t);P.innerHTML='';pack={trk:'',oid:'',sc:[]};$('pkOk').disabled=true;stepUI()};
   if(o&&o.st==='huy'){stop('bad',`ĐƠN ${esc(o.trk)} VỪA BỊ HỦY, DỪNG ĐÓNG GÓI. Không trừ kho.`);return}
-  if(o&&o.st!=='cho_dong'){stop('warn',`Đơn ${esc(o.trk)} vừa được xuất ở máy khác (${ST[o.st]}).`);return}
+  if(pack.ed&&(!o||!canEdit(o)||o.imeis.join()!==pack.ed.join())){stop('warn',`Đơn ${esc(pack.trk)} vừa được thay đổi ở máy khác. Mở lại đơn để xem máy mới nhất rồi sửa.`);return}
+  if(!pack.ed&&o&&o.st!=='cho_dong'){stop('warn',`Đơn ${esc(o.trk)} vừa được xuất ở máy khác (${ST[o.st]}).`);return}
   // the platform's machine count is only a hint: it draws the empty rows, it never blocks saving
   const n=pack.sc.length,ex=expect(o),rows=Math.max(ex,o&&!ex?n:n+(ex&&n>=ex?0:1));
   let li='';
   for(let i=0;i<rows;i++){const m=pack.sc[i];
-    li+=m?`<li class="ok"><b>${i+1}</b><span>${esc(lbl(U(m)))}<span class="mono">${esc(m)}</span></span><button class="sm" data-unscan="${esc(m)}" aria-label="Bỏ máy ${i+1}">Bỏ</button></li>`
+    li+=m?`<li class="ok"><b>${i+1}</b><span>${U(m)?esc(lbl(U(m))):'Máy không còn trong kho'}<span class="mono">${esc(m)}</span></span><button class="sm" data-unscan="${esc(m)}" aria-label="Bỏ máy ${i+1}">Bỏ</button></li>`
       :`<li class="${i===n?'now':''}"><b>${i+1}</b><span>${i===n?(ex||!n?'Đang chờ quét máy '+(i+1):'Quét tiếp máy '+(i+1)+' nếu đơn còn máy'):'Máy '+(i+1)}</span></li>`}
   P.innerHTML=`${o?.lines.length?`<p style="margin:12px 0 0">Khách đặt: ${o.lines.map(l=>'<b>'+esc((l.var?l.var+' · ':'')+l.ln.slice(0,70))+'</b> ×'+l.qty).join('<br>')}</p>`:''}
-  <div class="cnt"><span>Đã quét <b>${n}</b>${ex?' / '+ex:''} máy</span>${ex&&n?`<span>${n<ex?'Theo đơn sàn còn '+(ex-n)+' máy':n===ex?'Đủ máy theo đơn sàn':'Nhiều hơn đơn sàn '+(n-ex)+' máy'}</span>`:''}</div>
+  <div class="cnt"><span>Đã quét <b>${n}</b>${ex?' / '+ex:''} máy</span>${ex&&n?`<span>${n<ex?'Theo đơn sàn còn '+(ex-n)+' máy':n===ex?'Đủ máy theo đơn sàn':'Nhiều hơn đơn sàn '+(n-ex)+' máy'}</span>`:''}${pack.ed&&n?'<button class="sm" data-edclr="1">Bỏ hết, quét lại từ đầu</button>':''}</div>
   <ol class="slots">${li}</ol>`;
   // an order known from the platform file can be saved without IMEI (accessories only)
-  $('pkOk').disabled=!n&&!o;$('pkOk').textContent=n?`Lưu đơn: ${n} máy, trừ kho`:!o?'Lưu đơn này và trừ kho':'Lưu không có máy (chỉ phụ kiện)';
+  if(pack.ed){$('pkOk').disabled=!n;$('pkOk').textContent=ex&&n<ex?`Lưu sửa đổi: ${n} / ${ex} máy, còn thiếu ${ex-n}`:`Lưu sửa đổi: ${n} máy`;return}
+  $('pkOk').disabled=!n&&!o;$('pkOk').textContent=n?(ex&&n<ex?`Lưu THIẾU MÁY: mới quét ${n} / ${ex}`:`Lưu đơn: ${n} máy, trừ kho`):!o?'Lưu đơn này và trừ kho':'Lưu không có máy (chỉ phụ kiện)';
 }
 function packScan(m){
   const u=U(m);
   if(!u){fb('bad',`Mã ${esc(m)} không có trong kho. Kiểm tra máy này đã có trong Google Sheet hoặc file nhập kho chưa.`);return}
   if(pack.sc.includes(m)){fb('warn','Máy này đã quét rồi.');return}
-  if(u.st!=='kho'){const x=u.o&&O(u.o);fb('bad',`Máy này "${IST[u.st]}"${x?' cho đơn '+esc(x.trk):''}, không xuất được.`);return}
+  if(!mine(m)){const x=u.o&&O(u.o);fb('bad',`Máy này "${IST[u.st]}"${x?' cho đơn '+esc(x.trk):''}, không xuất được.`);return}
   pack.sc.push(m);
   fb('ok',`Đã nhận: ${esc(lbl(u))} (máy thứ ${pack.sc.length})`);renderPack();
 }
 function packConfirm(silent){
   if(!pack.trk||(!pack.sc.length&&!O(pack.oid))||!canW())return false;
-  if(pack.sc.some(m=>U(m)?.st!=='kho')){fb('bad','Có máy vừa bị xuất cho đơn khác. Bỏ máy đó ra rồi lưu lại.');return false}
+  if(pack.sc.some(m=>!mine(m)&&!(pack.ed&&pack.ed.includes(m)&&!U(m)))){fb('bad','Có máy vừa bị xuất cho đơn khác. Bỏ máy đó ra rồi lưu lại.');return false}
+  if(pack.ed){renderPack();return pack.ed?packSaveEdit():false}
   let o=O(pack.oid);
   if(o&&o.st!=='cho_dong'){renderPack();return false}
   if(!o){
@@ -1445,7 +1478,7 @@ function retConfirm(){
 function bind(){
   addEventListener('hashchange',route);
   document.addEventListener('click',e=>{
-    const t=e.target.closest('[data-tp],[data-sf],[data-ck],[data-mq],[data-open],[data-done],[data-rel],[data-go],[data-f],[data-if],[data-packgo],[data-retgo],[data-act],[data-unscan],[data-undo],[data-sync],[data-shsold],[data-shgone]');
+    const t=e.target.closest('[data-tp],[data-sf],[data-ck],[data-mq],[data-open],[data-done],[data-rel],[data-go],[data-f],[data-if],[data-packgo],[data-retgo],[data-act],[data-unscan],[data-undo],[data-edit],[data-edclr],[data-sync],[data-shsold],[data-shgone]');
     if(!t)return;
     const D=t.dataset;
     if(D.tp){TP.p=D.tp;if(TP.p==='custom'&&!TP.from){const r=range();TP.from=ymd(r[0]);TP.to=ymd(r[1]-DAY)}render();return}
@@ -1457,6 +1490,8 @@ function bind(){
     if(D.shsold){sheetTake('sold');return}
     if(D.shgone){sheetTake('gone');return}
     if(D.undo){packUndo(D.undo);return}
+    if(D.edit){packEdit(D.edit);return}
+    if(D.edclr){pack.sc=[];fb('warn','Đã bỏ hết máy trên màn hình. Quét lại từng máy rồi bấm Lưu. Chưa bấm Lưu thì đơn và kho vẫn như cũ.');renderPack();goStep();return}
     if(D.packgo){closeO();location.hash='dong-don';scanTrk(O(D.packgo).trk);return}
     if(D.retgo){closeO();location.hash='hang-hoan';const o=O(D.retgo);retStart(o.trk||o.id);return}
     if(D.act==='handover'){if(!canW())return;const o=O(D.id);o.st='dang_giao';log(o,(o.carrier||'Vận chuyển')+' đã lấy hàng');saveOrd([o]);closeO();render();toast('Đã bàn giao '+o.trk);return}
