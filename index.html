@@ -239,6 +239,20 @@ body.locked #login{display:block;max-width:420px;margin:48px auto;padding:0 18px
 
   <section id="v-dong-don" class="hidden">
     <h2>Quét xuất đơn</h2>
+    <details class="box" id="sxBox" style="margin-bottom:18px">
+      <summary id="sxSum" style="cursor:pointer;font-weight:600">Xuất đơn từ Google Sheet</summary>
+      <div id="sxOff">
+        <p style="margin:10px 0;color:var(--mut);font-size:15px">Quét thẳng vào sheet: một cột tiêu đề <b>Mã vận đơn</b>, một hoặc nhiều cột tiêu đề <b>IMEI</b> (IMEI 1, IMEI 2, IMEI 3…). Đơn nhiều máy cũng có thể ghi mỗi máy một dòng. Trang tự đọc 1 phút một lần khi đang mở, đủ máy theo đơn sàn thì tự xuất và trừ kho.</p>
+        <input class="f" id="sxUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Link Google Sheet quét xuất" style="width:100%">
+        <p style="margin:6px 0 0;color:var(--mut);font-size:14px">Sheet phải chia sẻ <b>Bất kỳ ai có đường liên kết</b>, quyền <b>Người xem</b>.</p>
+        <div class="acts"><button class="g" id="sxGo">Nối sheet quét xuất</button></div>
+        <div id="sxMsg" role="alert"></div>
+      </div>
+      <div id="sxOn" class="hidden">
+        <div id="sxInfo" role="status"></div>
+        <div class="acts"><button class="g" data-sxsync="1">Lấy ngay</button><a id="sxLink" target="_blank" rel="noopener">Mở sheet</a><button id="sxCut">Ngắt kết nối</button></div>
+      </div>
+    </details>
     <div class="grid2">
       <div>
         <div class="step on" id="st1">
@@ -341,6 +355,16 @@ body.locked #login{display:block;max-width:420px;margin:48px auto;padding:0 18px
   <section id="v-nhap-don" class="hidden">
     <h2>Nhập đơn từ sàn</h2>
     <p id="olast" style="margin:-4px 0 14px"></p>
+    <div class="box" style="margin-bottom:22px">
+      <h3>Tự lấy đơn từ Google Sheet</h3>
+      <p style="margin:0 0 10px;color:var(--mut);font-size:15px">Dán nguyên bảng đơn hàng hoặc bảng tiền về tải từ sàn vào sheet, giữ dòng tiêu đề. Trang tự đọc 3 phút một lần khi đang mở rồi cập nhật đơn mới, đơn hủy, tiền về. Mỗi loại bảng để một trang tính riêng. Dán chồng lên bảng cũ hay dán thêm bên dưới đều được.</p>
+      <div id="soInfo" role="status"></div>
+      <label for="soUrl" id="soLab" style="display:block;margin:12px 0 6px;font-weight:600">Dán link trang tính đơn hàng</label>
+      <input class="f" id="soUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" style="width:100%">
+      <p style="margin:6px 0 0;color:var(--mut);font-size:14px">Sheet phải chia sẻ <b>Bất kỳ ai có đường liên kết</b>, quyền <b>Người xem</b>. Vì vậy hãy xóa các cột tên người nhận, số điện thoại, địa chỉ trước khi dán.</p>
+      <div class="acts"><button class="g" id="soGo">Nối và lấy đơn</button></div>
+      <div id="soMsg" role="alert"></div>
+    </div>
     <div class="grid2">
       <div class="box">
         <h3>Kéo thả file tải từ Shopee hoặc TikTok</h3>
@@ -535,7 +559,7 @@ const price=n=>S.PR[norm(n)]||0;
 let rq=0;const sched=()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;rebuild();render()})};
 
 function listen(done){
-  const fin=()=>{if(!READY&&GOT.inv&&GOT.orders&&GOT.log){READY=true;done?.();setTimeout(sheetTick,500);if(!RO&&DB.mock)dbMsg('CHƯA NỐI FIREBASE. Dữ liệu chỉ nằm trên trình duyệt này, máy khác không thấy. Điền file firebase-config.js trước khi dùng thật.','bad');else if(!RO)dbMsg('')}};
+  const fin=()=>{if(!READY&&GOT.inv&&GOT.orders&&GOT.log){READY=true;done?.();setTimeout(sheetTick,500);setTimeout(gsTick,2500);if(!RO&&DB.mock)dbMsg('CHƯA NỐI FIREBASE. Dữ liệu chỉ nằm trên trình duyệt này, máy khác không thấy. Điền file firebase-config.js trước khi dùng thật.','bad');else if(!RO)dbMsg('')}};
   const lost=e=>{done?.();RO=true;dbMsg(e?.code==='permission-denied'?'Không có quyền đọc dữ liệu. Kiểm tra lại quy tắc bảo mật (firestore.rules) và email tài khoản chung trong Firebase.':'Mất kết nối tới dữ liệu. Tải lại trang để xem số mới nhất.','bad')};
   const col=name=>DB.collection(name).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=d.data();known.add(name+'/'+d.id)});RAW[name]=m;if(!s.metadata.fromCache){GOT[name]=1;fin()}sched()},lost);
   const one=(k,p)=>DB.doc(p).onSnapshot(s=>{RAW[k]=s.exists?s.data():null;if(s.exists)known.add(p);if(!s.metadata.fromCache){GOT[k]=1;fin()}sched()},lost);
@@ -574,7 +598,7 @@ function route(){
   if(v==='dong-don')setTimeout(goStep,0);
   if(v==='hang-hoan')setTimeout(()=>$(ret.oid?'rt2':'rt1').focus(),0);
 }
-function render(){renderTbar();renderOverview();renderOrders();renderPackQueue();renderRetQueue();renderInv();renderStock();renderSheet();renderImp();renderReport()}
+function render(){renderTbar();renderOverview();renderOrders();renderPackQueue();renderRetQueue();renderInv();renderStock();renderSheet();renderImp();renderGs();renderReport()}
 
 /* ---------- time filter ---------- */
 let TP={p:'30d',from:'',to:'',by:'dat'};
@@ -1017,13 +1041,16 @@ function csvRows(t){
     else if(x==='\n'){r.push(c);R.push(r);r=[];c=''}else if(x!=='\r')c+=x}
   if(c||r.length){r.push(c);R.push(r)}return R;
 }
-async function sheetRead(ref){
+async function sheetCsv(ref){
   let r;const no='Không đọc được Google Sheet. Mở sheet, bấm Chia sẻ, đổi Quyền truy cập chung thành "Bất kỳ ai có đường liên kết" (Người xem).';
   try{r=await fetch(`https://docs.google.com/spreadsheets/d/${ref.id}/export?format=csv${ref.gid?'&gid='+ref.gid:''}`,{cache:'no-store',referrerPolicy:'no-referrer'})}
   catch(e){throw Error(navigator.onLine===false?'Không có mạng.':no)}
   if(r.status===429)throw Error('Google đang giới hạn số lần đọc, trang sẽ tự thử lại sau.');
   if(!r.ok||!/csv/.test(r.headers.get('content-type')||''))throw Error(no);
-  const res=parseRows(csvRows(await r.text()));
+  return csvRows(await r.text());
+}
+async function sheetRead(ref){
+  const res=parseRows(await sheetCsv(ref));
   if(!res.hdr)throw Error('Trang tính này không có đủ dòng tiêu đề IMEI/Serial, Model (hoặc Tên máy), Màu. Mở đúng trang tính tồn kho rồi copy lại link.');
   return res;
 }
@@ -1095,7 +1122,7 @@ function doImport(){
 }
 
 /* ---------- order + settlement files from Shopee / TikTok ---------- */
-const num=v=>{if(typeof v==='number')return v;const s=String(v??'').trim();if(!s||s==='-')return 0;if(/^-?\d+(\.\d+)?$/.test(s))return+s;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))return+s.replace(/\./g,'').replace(',','.');if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))return+s.replace(/,/g,'');return parseFloat(s.replace(/[^\d.-]/g,''))||0};
+const num=v=>{if(typeof v==='number')return v;const s=String(v??'').replace(/[\s₫đ]|vnd/gi,'');if(!s||s==='-')return 0;if(/^-?\d+,\d{1,2}$/.test(s))return+s.replace(',','.');if(/^-?\d+(\.\d+)?$/.test(s)&&!/^-?[1-9]\d{0,2}\.\d{3}$/.test(s))return+s;if(/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s))return+s.replace(/\./g,'').replace(',','.');if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))return+s.replace(/,/g,'');return parseFloat(s.replace(/[^\d.-]/g,''))||0};
 const dt=v=>{
   if(v instanceof Date)return v.getTime();
   if(typeof v==='number'&&v>20000&&v<80000&&window.XLSX){const p=XLSX.SSF.parse_date_code(v);return new Date(p.y,p.m-1,p.d,p.H,p.M,Math.floor(p.S)).getTime()}
@@ -1122,7 +1149,12 @@ function detect(wb){
   for(const name of wb.SheetNames){
     const ws=wb.Sheets[name];fixRef(ws);
     const R=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}),T=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
-    for(let i=0;i<Math.min(6,R.length);i++){
+    const d=detectRows(R,T);if(d)return d;
+  }
+  return null;
+}
+function detectRows(R,T){
+    for(let i=0;i<Math.min(10,R.length);i++){
       const h=T[i].map(norm),has=s=>h.includes(norm(s));
       const pack=type=>({type,h:T[i],R:R.slice(i+1),T:T.slice(i+1)});
       if(has('Mã đơn hàng')&&has('Mã vận đơn')&&has('Trạng thái đơn hàng'))return pack('sp_orders');
@@ -1130,7 +1162,6 @@ function detect(wb){
       if(has('Mã đơn hàng')&&has('Ngày hoàn thành thanh toán'))return pack('sp_income');
       if(has('ID đơn hàng/điều chỉnh')&&has('Tổng số tiền quyết toán'))return pack('tt_income');
     }
-  }
   return null;
 }
 const colIx=(h,names)=>{const H=h.map(norm);for(const n of names){const i=H.indexOf(norm(n));if(i>=0)return i}return -1};
@@ -1170,6 +1201,173 @@ function parseFile(f){
     p.rev+=sp?num(r[I.gp])+num(r[I.rf])+num(r[I.sv]):num(r[I.rev]);
     pays.set(id,p)});
   return{kind:'pay',ch,pays,adj};
+}
+
+
+/* ---------- Google Sheet for orders and for shipping scans: read-only, same rules as importing a file or scanning by hand ---------- */
+let SO={t:0,busy:false,err:'',msg:'',f:[]},SX={t:0,busy:false,err:'',msg:'',D:null},soTry=0,sxTry=0;
+const SOL=()=>RAW.log?.so||[],SXL=()=>RAW.log?.sx||null;
+const setLog=p=>{RAW.log={...RAW.log,...p};W('meta/log',p)};
+const shUrlOf=r=>`https://docs.google.com/spreadsheets/d/${r.id}/edit${r.gid?'#gid='+r.gid:''}`;
+const SCI=/^\d+([.,]\d+)?E\+\d+$/i,TEXTCOL='Chọn cột đó, vào Định dạng, Số, chọn Văn bản thuần túy, rồi dán lại dữ liệu.';
+// a pasted table is not a clean export: repeated headers, the same order pasted twice, US dates, long codes turned into numbers
+function cleanRows(d){
+  const ord=/_orders$/.test(d.type),sp=/^sp/.test(d.type),c=(...n)=>colIx(d.h,n),warn=[];
+  const iI=ord?(sp?c('Mã đơn hàng'):c('Order ID')):(sp?c('Mã đơn hàng'):c('ID đơn hàng/điều chỉnh'));
+  const iS=sp?c('Trạng Thái Đơn Hàng'):c('Order Status'),iT=sp?c('Mã vận đơn'):c('Tracking ID');
+  const key=sp?[c('Tên sản phẩm'),c('Tên phân loại hàng'),c('SKU phân loại hàng')]:[c('SKU ID'),c('Product Name'),c('Variation')];
+  let R=d.R.map(r=>d.h.map((_,i)=>String(r[i]??'').trim())).filter(r=>r[iI]&&norm(r[iI])!==norm(d.h[iI]));
+  const long=R.filter(r=>/^\d{17,}$/.test(r[iI])),cut=long.filter(r=>/000$/.test(r[iI]));
+  const lost=r=>SCI.test(r[iI])||(cut.length>long.length*.2&&cut.includes(r)),nl=R.filter(lost).length;
+  if(nl){warn.push(`${nl} dòng bị Google đổi mã đơn thành số nên mất chữ số cuối, trang bỏ qua. ${TEXTCOL}`);R=R.filter(r=>!lost(r))}
+  if(ord&&iT>=0){let n=0;R.forEach(r=>{if(SCI.test(r[iT])){r[iT]='';n++}});if(n)warn.push(`${n} mã vận đơn bị Google đổi thành số. ${TEXTCOL}`)}
+  const DC=d.h.map((h,i)=>/^ngày|^thời gian|time$/.test(norm(h))?i:-1).filter(i=>i>=0),DR=/^(\d{1,2})([-\/.])(\d{1,2})\2(\d{4})(.*)$/;
+  let a=0,b=0,fut=0;R.forEach(r=>DC.forEach(i=>{const m=r[i].match(DR);if(!m)return;if(+m[1]>12)a++;if(+m[3]>12)b++;if(+m[3]<=12&&new Date(+m[4],m[3]-1,+m[1])>Date.now()+1728e5)fut++}));
+  const sw=!a&&(b||fut);
+  R.forEach(r=>DC.forEach(i=>{let v=r[i];const m=v.match(DR);if(m&&sw)v=m[3]+'/'+m[1]+'/'+m[4]+m[5];
+    r[i]=v.replace(/(\d{1,2})(:\d{2}(?::\d{2})?)\s*([AP])M$/i,(_,h,x,p)=>(+h%12+(/p/i.test(p)?12:0))+x)}));
+  if(ord){
+    const B=[],best=new Map(),rk=r=>{const s=r[iS],f=!sp&&/hủy|cancel/i.test(s)?'huy':mapSt(s);return f==='huy'?9:RANK[f]};let L=null;
+    R.forEach(r=>{const all=r.join('\t'),k=key.map(i=>i<0?'':r[i]).join('\t');
+      if(L&&L.id===r[iI]){if(L.all.has(all))return;if(!L.k.has(k)){L.all.add(all);L.k.add(k);L.r.push(r);return}}
+      B.push(L={id:r[iI],all:new Set([all]),k:new Set([k]),r:[r],s:rk(r)})});
+    B.forEach(x=>{const y=best.get(x.id);if(!y||x.s>=y.s)best.set(x.id,x)});R=[...best.values()].flatMap(x=>x.r);
+  }else{const seen=new Set();R=R.filter(r=>{const k=r.join('\t');return!seen.has(k)&&seen.add(k)})}
+  if(d.h.some((h,i)=>/số điện thoại|phone|địa chỉ|address|người nhận|recipient/.test(norm(h))&&!/phí|fee/.test(norm(h))&&R.some(r=>r[i])))
+    warn.push('Sheet đang có tên người nhận, số điện thoại hoặc địa chỉ của khách, mà ai có link sheet đều đọc được. Trang không cần các cột này, bạn nên xóa chúng khỏi sheet.');
+  return{type:d.type,h:d.h,R,T:R,warn};
+}
+async function soRead(ref){
+  const rows=await sheetCsv(ref),d=detectRows(rows,rows);
+  if(!d)throw Error('Trang tính này không giống file đơn hàng hoặc file quyết toán của Shopee, TikTok. Dán nguyên bảng tải từ sàn, giữ dòng tiêu đề, rồi copy lại link của đúng trang tính đó.');
+  const c=cleanRows(d);return{name:'Google Sheet',ref,warn:c.warn,...c,...parseFile(c)};
+}
+async function soSync(manual,refs=SOL()){
+  if(!refs.length||SO.busy||!READY||RO||(manual&&!canW()))return;
+  if(OP){if(manual)toast('Đang có file chờ cập nhật. Bấm Cập nhật vào hệ thống hoặc Bỏ trước.');return}
+  SO.busy=true;soTry=Date.now();SO.err='';renderGs();
+  const f=[],er=[];
+  for(const r of refs)try{f.push(await soRead(r))}catch(e){er.push(e.message);f.push({ref:r,type:null,err:e.message})}
+  const good=f.filter(x=>x.type);SO.f=f;SO.err=er[0]||'';
+  if(good.length&&!OP&&SOL().length){
+    const P=buildPlan(good),st=P.st,n=P.changed.length+P.del.length;
+    if(n)commitPlan(P,`Google Sheet: ${st.nNew} đơn mới, ${st.nUpd} cập nhật, ${st.paid} quyết toán${st.cancel.length?', '+st.cancel.length+' hủy':''}`);
+    SO.t=Date.now();SO.msg=n?[st.nNew?`Thêm ${st.nNew} đơn mới`:'',st.nUpd?`cập nhật ${st.nUpd} đơn`:'',st.cancel.length?`${st.cancel.length} đơn bị hủy`:''].filter(Boolean).join(', ')||`Cập nhật ${n} đơn`:'Không có gì mới';
+    SO.msg=SO.msg[0].toUpperCase()+SO.msg.slice(1);if(n)toast('Google Sheet: '+SO.msg);
+  }
+  SO.busy=false;render();
+}
+const refOf=(id,msg)=>{const r=sheetRef($(id).value);if(!r)$(msg).innerHTML='<div class="msg bad">Đây chưa phải link Google Sheet. Mở sheet, bấm vào đúng trang tính rồi copy link trên thanh địa chỉ.</div>';return r};
+async function soConnect(){
+  if(!canW())return;const ref=refOf('soUrl','soMsg');if(!ref)return;const M=t=>$('soMsg').innerHTML=t?`<div class="msg bad">${esc(t)}</div>`:'';
+  if(SOL().some(r=>r.id===ref.id&&r.gid===ref.gid)){M('Trang tính này đã nối rồi. Muốn nối trang tính khác thì bấm vào nó trong sheet rồi copy lại link.');return}
+  $('soGo').disabled=true;M('');
+  try{const x=await soRead(ref);setLog({so:[...SOL(),{...ref,n:FT[x.type].join(' ')}].slice(0,6)});$('soUrl').value='';addLog('Nối Google Sheet '+FT[x.type].join(' '));await soSync(true)}catch(e){M(e.message)}
+  $('soGo').disabled=false;
+}
+
+const SXT=/^(mã vận đơn|vận đơn|mvđ|mã vđ|tracking id|tracking|tracking number)$/,SXI=/imei|serial|^s\/?n$/;
+function sxParse(rows){
+  let hi=-1,ti=-1,ii=[];
+  for(let i=0;i<Math.min(10,rows.length)&&hi<0;i++){const h=rows[i].map(norm),t=h.findIndex(x=>SXT.test(x)),m=h.map((x,j)=>SXI.test(x)?j:-1).filter(j=>j>=0);if(t>=0&&m.length){hi=i;ti=t;ii=m}}
+  if(hi<0)return null;
+  const L=new Map(),bad=[],own=new Map();let cur='';
+  rows.slice(hi+1).forEach((r,k)=>{
+    const n=hi+k+2,t=String(r[ti]??'').trim().toUpperCase().replace(/\s+/g,''),cells=ii.map(j=>String(r[j]??'').trim()).filter(Boolean);
+    if(t&&SXT.test(norm(r[ti])))return;
+    if(t){if(SCI.test(t)){bad.push(`Dòng ${n}: mã vận đơn bị Google đổi thành số ${t}. ${TEXTCOL}`);cur='';return}
+      if(vnKey(t)||t.length<8){bad.push(`Dòng ${n}: mã vận đơn "${t}" không đúng.`);cur='';return}cur=t}
+    else if(!cells.length){cur='';return}
+    if(!cur){if(cells.length)bad.push(`Dòng ${n}: có IMEI nhưng chưa có mã vận đơn.`);return}
+    const e=L.get(cur)||{trk:cur,codes:[],err:[]};L.set(cur,e);
+    cells.flatMap(c=>c.split(/[\n,;|]+/)).flatMap(p=>{const w=p.trim().split(/\s+/);return w.length>1&&w.every(x=>isCode(codeOf(x)))?w:[p]}).forEach(p=>{
+      const c=codeOf(p);if(!c||e.codes.includes(c))return;
+      if(!isCode(c)){e.err.push(`"${p.trim()}" không phải IMEI hay Serial`);return}
+      if(own.has(c)){e.err.push(`máy ${c} đã ghi ở đơn ${own.get(c)}`);return}
+      own.set(c,cur);e.codes.push(c)});
+  });
+  return{list:[...L.values()].filter(e=>e.codes.length||e.err.length),bad};
+}
+const fromSheet=o=>{const e=[...(o.ev||[])].reverse().find(e=>/^(Quét xuất|Xuất đơn phụ kiện|Sheet xuất kho|Sửa máy|Hoàn tác)/.test(e.x));return!!e&&/^Sheet/.test(e.x)};
+// go: safe to do alone. ask: a person already decided otherwise, or the count does not match the platform. wait: cannot be done yet
+function sxPlan(D){
+  const A=new Map(),B=new Map(),C=new Map();S.orders.forEach(o=>{B.set(o.id.toUpperCase(),o);if(o.trk)(o.unsynced?C:A).set(o.trk.toUpperCase(),o)});
+  const P={go:[],ask:[],wait:[],done:0},skip=new Set(RAW.log?.sk||[]);
+  D.list.forEach(e=>{
+    const o=A.get(e.trk)||B.get(e.trk)||C.get(e.trk),trk=o?.trk||e.trk,n=e.codes.length,it={trk,key:e.trk,o,codes:e.codes},W=x=>P.wait.push({...it,x}),Q=(x,b)=>P.ask.push({...it,x,b});
+    if(o&&!e.err.length&&n===o.imeis.length&&e.codes.every(m=>o.imeis.includes(m))){P.done++;return}
+    if(o&&(o.st.startsWith('hoan')||o.st==='huy')){if(o.st==='huy'&&!o.imeis.length)W('đơn đã hủy, không gửi');else P.done++;return}
+    if(pack.trk&&pack.trk.toUpperCase()===trk.toUpperCase()){W('đang mở trên màn hình quét');return}
+    if(e.err.length){W(e.err.join('; '));return}
+    if(o&&!canEdit(o)&&o.st!=='cho_dong'){P.done++;return}
+    const have=o?.imeis||[],add=e.codes.filter(m=>!have.includes(m)),no=add.filter(m=>!U(m)),tk=add.filter(m=>U(m)&&U(m).st!=='kho');
+    if(no.length){W('chưa có trong kho: '+no.join(', '));return}
+    if(tk.length){W('máy đã xuất hoặc bị lỗi: '+tk.map(m=>m+(O(U(m).o)?' (đơn '+O(U(m).o).trk+')':'')).join(', '));return}
+    const ex=expect(o),out=have.filter(m=>!e.codes.includes(m));
+    if(have.length){
+      if(!out.length&&fromSheet(o)&&(!ex||n<=ex))P.go.push(it);
+      else Q(`trang đang có ${have.length} máy, sheet ghi ${n} máy`+(add.length?'. Thêm '+add.join(', '):'')+(out.length?'. Bỏ '+out.join(', '):''),'Sửa đơn theo sheet');
+      return}
+    if(skip.has(trk.toUpperCase())){Q('đơn này đã bấm Hoàn tác trên trang','Xuất lại theo sheet');return}
+    if(ex&&n!==ex){Q(`sheet ghi ${n} máy, đơn sàn cần ${ex} máy`,`Vẫn xuất ${n} máy`);return}
+    P.go.push(it);
+  });
+  return P;
+}
+function sxApply(l){
+  const us=[],os=[];let n=0;
+  l.forEach(x=>{const o=x.o||newUns(x.trk,x.codes);const r=relink(o,x.codes,'Sheet xuất kho');if(o.st==='cho_dong')o.st='da_dong';
+    if(o.alert&&/chưa quét IMEI/.test(o.alert.x))o.alert=null;us.push(...r.us);os.push(o);n+=r.add.length});
+  saveInv(us);saveOrd(os);
+  const K=new Set(l.map(x=>x.trk.toUpperCase())),sk=RAW.log?.sk||[];if(sk.some(k=>K.has(k)))setLog({sk:sk.filter(k=>!K.has(k))});
+  addLog(`Google Sheet: xuất ${l.length} đơn, trừ kho ${n} máy`);toast(`Google Sheet: xuất ${l.length} đơn, ${n} máy`);
+  return n;
+}
+async function sxRead(ref){
+  const D=sxParse(await sheetCsv(ref));
+  if(!D)throw Error('Trang tính này cần dòng tiêu đề có cột "Mã vận đơn" và cột "IMEI". Thêm tiêu đề, hoặc mở đúng trang tính rồi copy lại link.');
+  return D;
+}
+async function sxSync(manual,D){
+  const ref=SXL();if(!ref||SX.busy||!READY||RO||(manual&&!canW()))return;
+  SX.busy=true;sxTry=Date.now();SX.err='';renderGs();
+  try{D=D||await sxRead(ref);
+    if(SXL()){const l=sxPlan(D).go,n=l.length?sxApply(l):0;SX.D=D;SX.t=Date.now();SX.msg=l.length?`Vừa xuất ${l.length} đơn, trừ kho ${n} máy`:'Không có đơn mới để xuất'}
+  }catch(e){SX.err=e.message}
+  SX.busy=false;render();
+}
+async function sxConnect(){
+  if(!canW())return;const ref=refOf('sxUrl','sxMsg');if(!ref)return;const M=t=>$('sxMsg').innerHTML=t?`<div class="msg bad">${esc(t)}</div>`:'';
+  $('sxGo').disabled=true;M('');
+  try{const D=await sxRead(ref),g=sxPlan(D).go;
+    if(!g.length||confirm(`Sheet có ${g.length} đơn đủ điều kiện, gồm ${g.reduce((s,x)=>s+x.codes.length,0)} máy. Nối xong trang sẽ xuất các đơn này và trừ kho ngay. Tiếp tục?`)){
+      setLog({sx:ref});$('sxUrl').value='';addLog('Nối Google Sheet quét xuất');await sxSync(true,D)}
+  }catch(e){M(e.message)}
+  $('sxGo').disabled=false;
+}
+function sxDo(key){
+  if(!canW()||!SX.D)return;const x=sxPlan(SX.D).ask.find(a=>a.key===key);if(!x){render();return}
+  sxApply([x]);render();
+}
+function renderGs(){
+  const so=SOL(),sx=SXL(),say=X=>X.busy?'Đang đọc sheet…':X.t?`Đọc lần cuối ${fmtT(X.t)}. ${X.msg}.`:'Chưa đọc lần nào từ khi mở trang.',bad=t=>t?`<div class="msg bad">${esc(t)}</div>`:'';
+  $('soInfo').innerHTML=so.length?`<p style="margin:0 0 8px"><b>Đang nối ${so.length} trang tính.</b> ${esc(say(SO))} <button class="sm" data-sosync="1" ${SO.busy?'disabled':''}>Lấy ngay</button></p>
+    ${so.map((r,i)=>{const f=SO.f.find(x=>x.ref.id===r.id&&x.ref.gid===r.gid);return`<div class="al"><p><b>${esc(r.n)}</b>${f?.type?' · '+(f.recs||f.pays).size+' đơn':''} · <a href="${esc(shUrlOf(r))}" target="_blank" rel="noopener">Mở sheet</a></p><button class="sm" data-socut="${i}">Ngắt</button></div>${bad(f?.err)}${(f?.warn||[]).map(w=>`<div class="msg warn">${esc(w)}</div>`).join('')}`}).join('')}`:'';
+  $('soLab').textContent=so.length?'Nối thêm trang tính khác (ví dụ đơn TikTok, file tiền về)':'Dán link trang tính đơn hàng';
+  $('sxOff').classList.toggle('hidden',!!sx);$('sxOn').classList.toggle('hidden',!sx);
+  const P=sx&&SX.D&&READY?sxPlan(SX.D):{ask:[],wait:[],done:0},B=SX.D?.bad||[],k=P.ask.length+P.wait.length+B.length;
+  $('sxSum').textContent=!sx?'Xuất đơn từ Google Sheet (không cần quét trên trang này)':'Google Sheet quét xuất: đang nối.'+(SX.err?' Đang lỗi, bấm để xem.':k?` ${k} mục cần xem.`:'');
+  if(!sx)return;
+  $('sxLink').href=shUrlOf(sx);
+  const cap=(l,f)=>l.slice(0,15).map(f).join('')+(l.length>15?`<p style="color:var(--mut)">và ${l.length-15} dòng khác</p>`:'');
+  $('sxInfo').innerHTML=`<p style="margin:8px 0">${esc(say(SX))}${SX.D?` ${P.done} đơn trên sheet đã xong.`:''}</p>${bad(SX.err)}
+    ${P.ask.length?`<h3 style="margin-top:14px">Cần bạn quyết định</h3>${cap(P.ask,x=>`<div class="al"><p><b class="mono">${esc(x.trk)}</b><br>${esc(x.x)}</p><button class="sm" data-sxgo="${esc(x.key)}">${esc(x.b)}</button></div>`)}`:''}
+    ${P.wait.length+B.length?`<h3 style="margin-top:14px">Chưa xuất được</h3>${cap([...P.wait.map(x=>`<b class="mono">${esc(x.trk)}</b><br>${esc(x.x)}`),...B.map(esc)],x=>`<div class="al"><p>${x}</p></div>`)}`:''}`;
+}
+let gsRun=false;
+async function gsTick(){
+  if(gsRun||document.visibilityState!=='visible')return;gsRun=true;
+  try{const n=Date.now();if(n-soTry>18e4)await soSync();if(Date.now()-sxTry>6e4)await sxSync()}finally{gsRun=false}
 }
 
 let OP=null;
@@ -1247,13 +1445,18 @@ function showPlan(){
     ${L(st.cancel,'Vừa bị hủy')}${L(st.ret,'Người mua trả hàng')}${L(st.unscanned,'Sàn báo đã gửi nhưng chưa quét IMEI')}`:''}`;
   $('oapply').disabled=!ok||!P.changed.length&&!P.del.length;
 }
+function commitPlan(P,note){
+  saveOrd(P.changed,P.del);if(P.inv.length)saveInv(P.inv);
+  P.inv.forEach(x=>{const u=U(x.imei);if(u)Object.assign(u,x)});
+  const at=new Map(S.orders.map((o,i)=>[o.id,i]));
+  P.changed.forEach(o=>{derive(o);const i=at.get(o.id);if(i>=0)S.orders[i]=o;else S.orders.push(o)});
+  S.orders=S.orders.filter(o=>!P.del.includes(o));
+  addLog(note);
+}
 function applyPlan(){
   if(!OP||!canW())return;
   const P=OP,st=P.st;
-  saveOrd(P.changed,P.del);if(P.inv.length)saveInv(P.inv);
-  P.changed.forEach(o=>{derive(o);const i=S.orders.findIndex(x=>x.id===o.id);if(i>=0)S.orders[i]=o;else S.orders.push(o)});
-  S.orders=S.orders.filter(o=>!P.del.includes(o));
-  addLog(`${st.files.filter(f=>f.type).map(f=>FT[f.type][0]+' '+FT[f.type][1]).join(', ')}: ${st.nNew} đơn mới, ${st.nUpd} cập nhật, ${st.paid} quyết toán${st.cancel.length?', '+st.cancel.length+' hủy':''}`);
+  commitPlan(P,`${st.files.filter(f=>f.type).map(f=>FT[f.type][0]+' '+FT[f.type][1]).join(', ')}: ${st.nNew} đơn mới, ${st.nUpd} cập nhật, ${st.paid} quyết toán${st.cancel.length?', '+st.cancel.length+' hủy':''}`);
   toast(`Đã cập nhật ${P.changed.length} đơn`);
   OP=null;$('ofile').value='';
   $('oplan').innerHTML=`<div class="msg ok">Đã cập nhật ${P.changed.length} đơn.${st.cancel.length+st.ret.length+st.unscanned.length?' Xem cảnh báo ở tab Tổng quan.':''}</div>`;
@@ -1354,17 +1557,25 @@ function packEdit(id){
   fb('warn',`ĐANG SỬA ĐƠN ${esc(o.trk)}. Thiếu máy thì quét thêm. Sai máy thì bấm Bỏ ở máy đó rồi quét máy đúng. Xong bấm Lưu.`);
   renderPack();setTimeout(goStep,0);
 }
+function relink(o,codes,why){
+  const old=o.imeis,add=codes.filter(m=>!old.includes(m)),out=old.filter(m=>!codes.includes(m)),us=[];
+  add.forEach(m=>{const u=U(m);u.st='xuat';u.o=o.id;us.push(u)});
+  out.forEach(m=>{const u=U(m);if(u&&u.st==='xuat'&&u.o===o.id){u.st='kho';u.o='';us.push(u)}});
+  o.imeis=[...codes];if(!o.packedAt)o.packedAt=Date.now();
+  log(o,why+(add.length?', thêm '+add.join(', '):'')+(out.length?', bỏ ra và cộng lại kho '+out.join(', '):''));
+  if(o.unsynced){const it={};o.imeis.forEach(m=>{const u=U(m);if(u)(it[kOf(u)]??={name:u.name,color:u.color,qty:0}).qty++});o.items=Object.values(it)}
+  derive(o);return{us,add,out};
+}
+function newUns(trk,codes){
+  const items=[];codes.forEach(m=>{const u=U(m);const it=items.find(i=>kOf(i)===kOf(u));it?it.qty++:items.push({name:u.name,color:u.color,qty:1})});
+  const t=Date.now(),o={id:'U-'+trk.replace(/[^A-Za-z0-9]/g,'').slice(0,60),ch:'Chưa rõ sàn',carrier:'',trk,cust:'',at:t,lines:[],items,total:0,st:'cho_dong',settled:0,paid:false,net:0,imeis:[],ev:[{t,x:'Quét xuất khi chưa có đơn trong file sàn'}],alert:null,unsynced:true};
+  S.orders.push(o);return o;
+}
 function packSaveEdit(){
   const o=O(pack.oid),old=pack.ed,add=pack.sc.filter(m=>!old.includes(m)),out=old.filter(m=>!pack.sc.includes(m)),t=o.trk;
   if(!pack.sc.length){fb('bad','Đơn phải có ít nhất 1 máy. Quét máy rồi lưu.');return false}
   if(!add.length&&!out.length){pack={trk:'',oid:'',sc:[]};render();fb('ok',`Đơn ${esc(t)} giữ nguyên, không có gì thay đổi.`);goStep();return true}
-  const us=[];
-  add.forEach(m=>{const u=U(m);u.st='xuat';u.o=o.id;us.push(u)});
-  out.forEach(m=>{const u=U(m);if(u&&u.st==='xuat'&&u.o===o.id){u.st='kho';u.o='';us.push(u)}});
-  o.imeis=[...pack.sc];if(!o.packedAt)o.packedAt=Date.now();
-  log(o,'Sửa máy đã xuất'+(add.length?', thêm '+add.join(', '):'')+(out.length?', bỏ ra và cộng lại kho '+out.join(', '):''));
-  if(o.unsynced){const it={};o.imeis.forEach(m=>{const u=U(m);if(u)(it[kOf(u)]??={name:u.name,color:u.color,qty:0}).qty++});o.items=Object.values(it)}
-  derive(o);saveInv(us);saveOrd([o]);
+  const {us}=relink(o,pack.sc,'Sửa máy đã xuất');saveInv(us);saveOrd([o]);
   const n=o.imeis.length;pack={trk:'',oid:'',sc:[]};render();
   fb('ok',`ĐÃ SỬA ${esc(t)}: đơn có ${n} máy.${add.length?' Trừ kho thêm '+add.length+'.':''}${out.length?' Cộng lại kho '+out.length+'.':''}`);
   toast('Đã sửa đơn '+t);goStep();return true;
@@ -1414,12 +1625,7 @@ function packConfirm(silent){
   if(pack.ed){renderPack();return pack.ed?packSaveEdit():false}
   let o=O(pack.oid);
   if(o&&o.st!=='cho_dong'){renderPack();return false}
-  if(!o){
-    const items=[];pack.sc.forEach(m=>{const u=U(m);const it=items.find(i=>kOf(i)===kOf(u));it?it.qty++:items.push({name:u.name,color:u.color,qty:1})});
-    const t=Date.now();
-    o={id:'U-'+pack.trk.replace(/[^A-Za-z0-9]/g,'').slice(0,60),ch:'Chưa rõ sàn',carrier:'',trk:pack.trk,cust:'',at:t,lines:[],items,total:0,st:'cho_dong',settled:0,paid:false,net:0,imeis:[],ev:[{t,x:'Quét xuất khi chưa có đơn trong file sàn'}],alert:null,unsynced:true};
-    S.orders.push(o);
-  }
+  if(!o)o=newUns(pack.trk,pack.sc);
   const us=pack.sc.map(m=>{const u=U(m);u.st='xuat';u.o=o.id;return u});
   o.imeis=[...pack.sc];o.st='da_dong';o.packedAt=Date.now();log(o,o.imeis.length?'Quét xuất, trừ kho IMEI '+o.imeis.join(', '):'Xuất đơn phụ kiện, không có IMEI');derive(o);
   saveInv(us);saveOrd([o]);
@@ -1433,6 +1639,7 @@ function packUndo(id){
   if(!canW())return;
   const o=O(id);if(!o||o.st!=='da_dong')return;
   const us=o.imeis.map(U).filter(u=>u&&u.o===o.id);us.forEach(u=>{u.st='kho';u.o=''});
+  if(SXL())setLog({sk:[o.trk.toUpperCase(),...(RAW.log?.sk||[])].slice(0,200)});
   if(o.unsynced){S.orders=S.orders.filter(y=>y!==o);saveOrd([],[o])}
   else{o.st='cho_dong';o.imeis=[];o.items=[];o.packedAt=0;log(o,'Hoàn tác quét xuất, IMEI cộng lại kho');saveOrd([o])}
   saveInv(us);render();fb('warn',`Đã hoàn tác đơn ${esc(o.trk)}. ${us.length} máy cộng lại kho.`);goStep();
@@ -1478,7 +1685,7 @@ function retConfirm(){
 function bind(){
   addEventListener('hashchange',route);
   document.addEventListener('click',e=>{
-    const t=e.target.closest('[data-tp],[data-sf],[data-ck],[data-mq],[data-open],[data-done],[data-rel],[data-go],[data-f],[data-if],[data-packgo],[data-retgo],[data-act],[data-unscan],[data-undo],[data-edit],[data-edclr],[data-sync],[data-shsold],[data-shgone]');
+    const t=e.target.closest('[data-tp],[data-sf],[data-ck],[data-mq],[data-open],[data-done],[data-rel],[data-go],[data-f],[data-if],[data-packgo],[data-retgo],[data-act],[data-unscan],[data-undo],[data-edit],[data-edclr],[data-sosync],[data-socut],[data-sxsync],[data-sxgo],[data-sync],[data-shsold],[data-shgone]');
     if(!t)return;
     const D=t.dataset;
     if(D.tp){TP.p=D.tp;if(TP.p==='custom'&&!TP.from){const r=range();TP.from=ymd(r[0]);TP.to=ymd(r[1]-DAY)}render();return}
@@ -1486,6 +1693,10 @@ function bind(){
     if(D.ck){SF.open=SF.open===D.ck?'':D.ck;renderStock();return}
     if(D.mq){$('ssearch').value=D.mq;SF.f='';renderStock();$('stock').scrollIntoView({block:'start'});return}
     if(D.unscan){pack.sc=pack.sc.filter(m=>m!==D.unscan);$('pkMsg2').innerHTML='';renderPack();goStep();return}
+    if(D.sosync){soSync(true);return}
+    if(D.sxsync){sxSync(true);return}
+    if(D.sxgo){sxDo(D.sxgo);return}
+    if(D.socut!==undefined){if(canW()&&confirm('Ngắt trang tính này? Đơn đã lấy về vẫn giữ nguyên.')){setLog({so:SOL().filter((_,i)=>i!==+D.socut)});SO.f=[];SO.err='';render()}return}
     if(D.sync){sheetSync(true);return}
     if(D.shsold){sheetTake('sold');return}
     if(D.shgone){sheetTake('gone');return}
@@ -1527,7 +1738,11 @@ function bind(){
   $('imp').onclick=doImport;
   $('shGo').onclick=sheetConnect;$('shUrl').onkeydown=e=>{if(e.key==='Enter')sheetConnect()};
   $('shCut').onclick=()=>{if(canW()&&confirm('Ngắt Google Sheet? Máy đã có trong kho vẫn giữ nguyên.')){setSheet(null);render()}};
+  $('soGo').onclick=soConnect;$('soUrl').onkeydown=e=>{if(e.key==='Enter')soConnect()};
+  $('sxGo').onclick=sxConnect;$('sxUrl').onkeydown=e=>{if(e.key==='Enter')sxConnect()};
+  $('sxCut').onclick=()=>{if(canW()&&confirm('Ngắt Google Sheet quét xuất? Đơn đã xuất vẫn giữ nguyên.')){setLog({sx:null});SX={t:0,busy:false,err:'',msg:'',D:null};render()}};
   setInterval(sheetTick,3e4);document.addEventListener('visibilitychange',sheetTick);
+  setInterval(gsTick,2e4);document.addEventListener('visibilitychange',gsTick);
   $('file').onchange=e=>readFile(e.target.files[0]);
   $('ofile').onchange=e=>readOrderFiles(e.target.files);
   $('oapply').onclick=applyPlan;
