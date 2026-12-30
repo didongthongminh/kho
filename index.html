@@ -242,7 +242,7 @@ body.locked #login{display:block;max-width:420px;margin:48px auto;padding:0 18px
     <details class="box" id="sxBox" style="margin-bottom:18px">
       <summary id="sxSum" style="cursor:pointer;font-weight:600">Xuất đơn từ Google Sheet</summary>
       <div id="sxOff">
-        <p style="margin:10px 0;color:var(--mut);font-size:15px">Quét thẳng vào sheet: một cột tiêu đề <b>Mã vận đơn</b>, một hoặc nhiều cột tiêu đề <b>IMEI</b> (IMEI 1, IMEI 2, IMEI 3…). Đơn nhiều máy cũng có thể ghi mỗi máy một dòng. Trang tự đọc 1 phút một lần khi đang mở, đủ máy theo đơn sàn thì tự xuất và trừ kho.</p>
+        <p style="margin:10px 0;color:var(--mut);font-size:15px">Quét thẳng vào sheet: một cột tiêu đề <b>Mã vận đơn</b>, một hoặc nhiều cột tiêu đề <b>IMEI</b> (IMEI 1, IMEI 2, IMEI 3…). Đơn nhiều máy cũng có thể ghi mỗi máy một dòng. Có thêm cột <b>Ngày</b> thì trang lấy đó làm ngày xuất. Trang tự đọc 1 phút một lần khi đang mở, đủ máy theo đơn sàn thì tự xuất và trừ kho.</p>
         <input class="f" id="sxUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Link Google Sheet quét xuất" style="width:100%">
         <p style="margin:6px 0 0;color:var(--mut);font-size:14px">Sheet phải chia sẻ <b>Bất kỳ ai có đường liên kết</b>, quyền <b>Người xem</b>.</p>
         <div class="acts"><button class="g" id="sxGo">Nối sheet quét xuất</button></div>
@@ -1268,39 +1268,51 @@ async function soConnect(){
 
 const SXT=/^(mã vận đơn|vận đơn|mvđ|mã vđ|tracking id|tracking|tracking number)$/,SXI=/imei|serial|^s\/?n$/;
 function sxParse(rows){
-  let hi=-1,ti=-1,ii=[];
-  for(let i=0;i<Math.min(10,rows.length)&&hi<0;i++){const h=rows[i].map(norm),t=h.findIndex(x=>SXT.test(x)),m=h.map((x,j)=>SXI.test(x)?j:-1).filter(j=>j>=0);if(t>=0&&m.length){hi=i;ti=t;ii=m}}
+  let hi=-1,ti=-1,di=-1,ni=-1,ii=[];
+  for(let i=0;i<Math.min(10,rows.length)&&hi<0;i++){const h=rows[i].map(norm),t=h.findIndex(x=>SXT.test(x)),m=h.map((x,j)=>SXI.test(x)?j:-1).filter(j=>j>=0);if(t>=0&&m.length){hi=i;ti=t;ii=m;di=h.findIndex(x=>/^ngày( xuất)?$/.test(x));ni=h.findIndex(x=>/^ghi chú$/.test(x))}}
   if(hi<0)return null;
   const L=new Map(),bad=[],own=new Map();let cur='';
+  // a sheet that repeats the tracking code on every machine row: a blank code there means "no order", not "same as above"
+  const tc=rows.slice(hi+1).map(r=>String(r[ti]??'').trim().toUpperCase().replace(/\s+/g,'')),rep=tc.some((t,i)=>t&&t===tc[i+1]);
   rows.slice(hi+1).forEach((r,k)=>{
-    const n=hi+k+2,t=String(r[ti]??'').trim().toUpperCase().replace(/\s+/g,''),cells=ii.map(j=>String(r[j]??'').trim()).filter(Boolean);
+    const n=hi+k+2,t=String(r[ti]??'').trim().toUpperCase().replace(/\s+/g,''),cells=ii.map(j=>String(r[j]??'').trim()).filter(Boolean),d=di<0?0:sxDay(r[di]),nt=ni<0?'':String(r[ni]??'').trim(),B=x=>bad.push({x,d,c:cells.map(codeOf)});
     if(t&&SXT.test(norm(r[ti])))return;
-    if(t){if(SCI.test(t)){bad.push(`Dòng ${n}: mã vận đơn bị Google đổi thành số ${t}. ${TEXTCOL}`);cur='';return}
-      if(vnKey(t)||t.length<8){bad.push(`Dòng ${n}: mã vận đơn "${t}" không đúng.`);cur='';return}cur=t}
-    else if(!cells.length){cur='';return}
-    if(!cur){if(cells.length)bad.push(`Dòng ${n}: có IMEI nhưng chưa có mã vận đơn.`);return}
-    const e=L.get(cur)||{trk:cur,codes:[],err:[]};L.set(cur,e);
+    if(t){if(SCI.test(t)){B(`Dòng ${n}: mã vận đơn bị Google đổi thành số ${t}. ${TEXTCOL}`);cur='';return}
+      if(vnKey(t)||t.length<8){if(!rep||cells.length)B(`Dòng ${n}: mã vận đơn "${t}" không đúng.`);cur='';return}cur=t}
+    else if(rep||!cells.length)cur='';
+    if(!t&&!cells.length)return;
+    if(!cur){if(cells.length)B(`Dòng ${n}: có IMEI ${cells.join(', ')} nhưng chưa có mã vận đơn${nt?' ('+nt+')':''}.`);return}
+    const e=L.get(cur)||{trk:cur,codes:[],err:[],d:0,back:''};L.set(cur,e);if(d)e.d=d;if(/hoàn về/.test(norm(nt)))e.back=nt;
     cells.flatMap(c=>c.split(/[\n,;|]+/)).flatMap(p=>{const w=p.trim().split(/\s+/);return w.length>1&&w.every(x=>isCode(codeOf(x)))?w:[p]}).forEach(p=>{
       const c=codeOf(p);if(!c||e.codes.includes(c))return;
       if(!isCode(c)){e.err.push(`"${p.trim()}" không phải IMEI hay Serial`);return}
-      if(own.has(c)){e.err.push(`máy ${c} đã ghi ở đơn ${own.get(c)}`);return}
-      own.set(c,cur);e.codes.push(c)});
+      own.set(c,cur);e.codes.push(c)});   // sent again after a return: the last order written has it
   });
-  return{list:[...L.values()].filter(e=>e.codes.length||e.err.length),bad};
+  return{list:[...L.values()].filter(e=>e.codes.length||e.err.length),bad,own};
 }
+// "29/12" or "29/12/2026" from the sheet's Ngày column; without a year it is the latest such day that is not in the future
+function sxDay(v){const m=String(v??'').trim().match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{4}))?$/);if(!m||m[2]<1||m[2]>12||m[1]<1||m[1]>31)return 0;
+  const now=new Date(),d=new Date(+(m[3]||now.getFullYear()),m[2]-1,+m[1],12);if(d.toDateString()===now.toDateString())return Date.now();if(d>now){if(m[3])return 0;d.setFullYear(d.getFullYear()-1)}return d.getTime()}
+// rows from over a week ago whose machines are not in stock are history: counted, not listed
+const sxOld=(d,codes)=>!!d&&Date.now()-d>6048e5&&!codes.some(m=>U(m)?.st==='kho');
+const sxBad=()=>(SX.D?.bad||[]).filter(b=>!sxOld(b.d,b.c)).map(b=>b.x);
 const fromSheet=o=>{const e=[...(o.ev||[])].reverse().find(e=>/^(Quét xuất|Xuất đơn phụ kiện|Sheet xuất kho|Sửa máy|Hoàn tác)/.test(e.x));return!!e&&/^Sheet/.test(e.x)};
 // go: safe to do alone. ask: a person already decided otherwise, or the count does not match the platform. wait: cannot be done yet
 function sxPlan(D){
   const A=new Map(),B=new Map(),C=new Map();S.orders.forEach(o=>{B.set(o.id.toUpperCase(),o);if(o.trk)(o.unsynced?C:A).set(o.trk.toUpperCase(),o)});
-  const P={go:[],ask:[],wait:[],done:0},skip=new Set(RAW.log?.sk||[]);
+  const P={go:[],ask:[],wait:[],done:0,old:0},skip=new Set(RAW.log?.sk||[]);
   D.list.forEach(e=>{
-    const o=A.get(e.trk)||B.get(e.trk)||C.get(e.trk),trk=o?.trk||e.trk,n=e.codes.length,it={trk,key:e.trk,o,codes:e.codes},W=x=>P.wait.push({...it,x}),Q=(x,b)=>P.ask.push({...it,x,b});
+    const o=A.get(e.trk)||B.get(e.trk)||C.get(e.trk),trk=o?.trk||e.trk,n=e.codes.length,it={trk,key:e.trk,o,codes:e.codes,d:e.d},W=x=>P.wait.push({...it,x}),Q=(x,b)=>P.ask.push({...it,x,b});
     if(o&&!e.err.length&&n===o.imeis.length&&e.codes.every(m=>o.imeis.includes(m))){P.done++;return}
     if(o&&(o.st.startsWith('hoan')||o.st==='huy')){if(o.st==='huy'&&!o.imeis.length)W('đơn đã hủy, không gửi');else P.done++;return}
     if(pack.trk&&pack.trk.toUpperCase()===trk.toUpperCase()){W('đang mở trên màn hình quét');return}
+    if(sxOld(e.d,e.codes)){P.old++;return}
     if(e.err.length){W(e.err.join('; '));return}
+    if(e.back){W(`sheet ghi "${e.back}", máy đã về nên không trừ kho`);return}
     if(o&&!canEdit(o)&&o.st!=='cho_dong'){P.done++;return}
     const have=o?.imeis||[],add=e.codes.filter(m=>!have.includes(m)),no=add.filter(m=>!U(m)),tk=add.filter(m=>U(m)&&U(m).st!=='kho');
+    const mv=add.filter(m=>D.own.get(m)!==e.trk);
+    if(mv.length){W('máy còn ghi ở một đơn khác bên dưới: '+mv.map(m=>m+' (đơn '+D.own.get(m)+')').join(', '));return}
     if(no.length){W('chưa có trong kho: '+no.join(', '));return}
     if(tk.length){W('máy đã xuất hoặc bị lỗi: '+tk.map(m=>m+(O(U(m).o)?' (đơn '+O(U(m).o).trk+')':'')).join(', '));return}
     const ex=expect(o),out=have.filter(m=>!e.codes.includes(m));
@@ -1316,7 +1328,7 @@ function sxPlan(D){
 }
 function sxApply(l){
   const us=[],os=[];let n=0;
-  l.forEach(x=>{const o=x.o||newUns(x.trk,x.codes);const r=relink(o,x.codes,'Sheet xuất kho');if(o.st==='cho_dong')o.st='da_dong';
+  l.forEach(x=>{const nw=!x.o,o=x.o||newUns(x.trk,x.codes);if(x.d){if(nw)o.at=x.d;if(!o.packedAt)o.packedAt=x.d}const r=relink(o,x.codes,'Sheet xuất kho');if(o.st==='cho_dong')o.st='da_dong';
     if(o.alert&&/chưa quét IMEI/.test(o.alert.x))o.alert=null;us.push(...r.us);os.push(o);n+=r.add.length});
   saveInv(us);saveOrd(os);
   const K=new Set(l.map(x=>x.trk.toUpperCase())),sk=RAW.log?.sk||[];if(sk.some(k=>K.has(k)))setLog({sk:sk.filter(k=>!K.has(k))});
@@ -1355,12 +1367,12 @@ function renderGs(){
     ${so.map((r,i)=>{const f=SO.f.find(x=>x.ref.id===r.id&&x.ref.gid===r.gid);return`<div class="al"><p><b>${esc(r.n)}</b>${f?.type?' · '+(f.recs||f.pays).size+' đơn':''} · <a href="${esc(shUrlOf(r))}" target="_blank" rel="noopener">Mở sheet</a></p><button class="sm" data-socut="${i}">Ngắt</button></div>${bad(f?.err)}${(f?.warn||[]).map(w=>`<div class="msg warn">${esc(w)}</div>`).join('')}`}).join('')}`:'';
   $('soLab').textContent=so.length?'Nối thêm trang tính khác (ví dụ đơn TikTok, file tiền về)':'Dán link trang tính đơn hàng';
   $('sxOff').classList.toggle('hidden',!!sx);$('sxOn').classList.toggle('hidden',!sx);
-  const P=sx&&SX.D&&READY?sxPlan(SX.D):{ask:[],wait:[],done:0},B=SX.D?.bad||[],k=P.ask.length+P.wait.length+B.length;
+  const P=sx&&SX.D&&READY?sxPlan(SX.D):{ask:[],wait:[],done:0,old:0},B=sxBad(),k=P.ask.length+P.wait.length+B.length;
   $('sxSum').textContent=!sx?'Xuất đơn từ Google Sheet (không cần quét trên trang này)':'Google Sheet quét xuất: đang nối.'+(SX.err?' Đang lỗi, bấm để xem.':k?` ${k} mục cần xem.`:'');
   if(!sx)return;
   $('sxLink').href=shUrlOf(sx);
   const cap=(l,f)=>l.slice(0,15).map(f).join('')+(l.length>15?`<p style="color:var(--mut)">và ${l.length-15} dòng khác</p>`:'');
-  $('sxInfo').innerHTML=`<p style="margin:8px 0">${esc(say(SX))}${SX.D?` ${P.done} đơn trên sheet đã xong.`:''}</p>${bad(SX.err)}
+  $('sxInfo').innerHTML=`<p style="margin:8px 0">${esc(say(SX))}${SX.D?` ${P.done} đơn trên sheet đã xong.${P.old?` Bỏ qua ${P.old} đơn cũ hơn 7 ngày có máy không nằm trong kho.`:''}`:''}</p>${bad(SX.err)}
     ${P.ask.length?`<h3 style="margin-top:14px">Cần bạn quyết định</h3>${cap(P.ask,x=>`<div class="al"><p><b class="mono">${esc(x.trk)}</b><br>${esc(x.x)}</p><button class="sm" data-sxgo="${esc(x.key)}">${esc(x.b)}</button></div>`)}`:''}
     ${P.wait.length+B.length?`<h3 style="margin-top:14px">Chưa xuất được</h3>${cap([...P.wait.map(x=>`<b class="mono">${esc(x.trk)}</b><br>${esc(x.x)}`),...B.map(esc)],x=>`<div class="al"><p>${x}</p></div>`)}`:''}`;
 }
